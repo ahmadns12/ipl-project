@@ -21,6 +21,6 @@ class Cart extends Model
 
     public function getSubtotalAttribute(): float
     {
-        return (float) $this->product->harga * $this->jumlah;
+        return (float) ($this->product?->harga ?? 0) * $this->jumlah;
     }
 }

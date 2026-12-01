@@ -67,8 +67,34 @@ class Product extends Model
     // Mengembalikan true bila stok cukup dan berhasil dipotong.
     public function kurangiStok(int $jumlah): bool
     {
+        if ($jumlah <= 0) {
+            return false;
+        }
+
         return static::whereKey($this->id)
             ->where('stok', '>=', $jumlah)
             ->decrement('stok', $jumlah) > 0;
+    }
+
+    /**
+     * Kembalikan stok secara atomik (tetap aman meski produk sudah soft-deleted).
+     */
+    public function kembalikanStok(int $jumlah): bool
+    {
+        if ($jumlah <= 0) {
+            return false;
+        }
+
+        return static::withTrashed()
+            ->whereKey($this->id)
+            ->increment('stok', $jumlah) > 0;
+    }
+
+    /**
+     * Cek apakah produk aktif (tidak terhapus) dan memiliki stok cukup.
+     */
+    public function hasAvailableStock(int $jumlah): bool
+    {
+        return ! $this->trashed() && $jumlah > 0 && $this->stok >= $jumlah;
     }
 }
