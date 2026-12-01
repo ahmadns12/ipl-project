@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'webhook_secret' => env('SHOPEASE_WEBHOOK_SECRET', 'shopease-sandbox-secret'),
     'order_expire_hours' => (int) env('SHOPEASE_ORDER_EXPIRE_HOURS', 24),
     'va_prefix'          => env('SHOPEASE_VA_PREFIX', '8808'),
 
