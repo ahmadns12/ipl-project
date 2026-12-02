@@ -6,49 +6,19 @@ use InvalidArgumentException;
 
 class ShippingService
 {
-    /**
-     * Ambil daftar kurir beserta nama dan tarifnya dari config/shopease.php.
-     *
-     * @return array<string, array{nama: string, tarif: int|float}>
-     */
-    public function getAvailableCouriers(): array
+    public function couriers(): array
     {
-        return config('shopease.couriers', []);
+        return config('shopease.couriers');
     }
 
-    /**
-     * Periksa apakah kode kurir terdaftar pada konfigurasi.
-     */
-    public function isValidCourier(string $courierCode): bool
+    public function tarif(string $kurir): int
     {
-        return array_key_exists($courierCode, $this->getAvailableCouriers());
-    }
+        $couriers = $this->couriers();
 
-    /**
-     * Ambil detail kurir berdasarkan kode.
-     *
-     * @return array{code: string, nama: string, tarif: float}
-     */
-    public function getCourier(string $courierCode): array
-    {
-        $couriers = $this->getAvailableCouriers();
-
-        if (! array_key_exists($courierCode, $couriers)) {
-            throw new InvalidArgumentException("Kurir \"{$courierCode}\" tidak tersedia.");
+        if (! isset($couriers[$kurir])) {
+            throw new InvalidArgumentException('Kurir tidak dikenal.');
         }
 
-        return [
-            'code'  => $courierCode,
-            'nama'  => (string) $couriers[$courierCode]['nama'],
-            'tarif' => (float) $couriers[$courierCode]['tarif'],
-        ];
-    }
-
-    /**
-     * Hitung tarif ongkos kirim tetap untuk kode kurir terpilih.
-     */
-    public function calculateCost(string $courierCode): float
-    {
-        return $this->getCourier($courierCode)['tarif'];
+        return (int) $couriers[$kurir]['tarif'];
     }
 }

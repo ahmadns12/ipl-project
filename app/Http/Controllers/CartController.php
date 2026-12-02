@@ -2,25 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\InsufficientStockException;
+use App\Models\Cart;
 use App\Models\Product;
-use App\Services\OrderService;
-use App\Services\ShippingService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
-class CheckoutController extends Controller
+class CartController extends Controller
 {
-    public function __construct(
-        private ShippingService $shipping,
-        private OrderService $orders,
-    ) {}
+    public function index(Request $request): View
+    {
+        $items = $request->user()->cartItems()->with('product.seller:id,nama')->get();
 
-    /** Tombol "Beli Sekarang" di halaman detail produk. */
-    public function buyNow(Request $request): RedirectResponse
+        return view('cart.index', [
+            'items'    => $items,
+            'subtotal' => $items->sum(fn ($i) => $i->subtotal),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'id_product' => ['required', 'integer', 'exists:products,id'],
@@ -32,84 +32,41 @@ class CheckoutController extends Controller
         if ($product->id_seller === $request->user()->id) {
             return back()->with('error', 'Anda tidak dapat membeli produk milik toko sendiri.');
         }
-        if ($data['jumlah'] > $product->stok) {
+
+        $cart = Cart::firstOrNew(['id_buyer' => $request->user()->id, 'id_product' => $product->id]);
+        $jumlahBaru = ($cart->exists ? $cart->jumlah : 0) + $data['jumlah'];
+
+        if ($jumlahBaru > $product->stok) {
             return back()->with('error', "Stok tidak mencukupi. Tersedia {$product->stok} unit.");
         }
 
-        $request->session()->put('buy_now', ['id_product' => $product->id, 'jumlah' => $data['jumlah']]);
+        $cart->jumlah = $jumlahBaru;
+        $cart->save();
 
-        return redirect()->route('checkout.show', ['mode' => 'buy-now']);
+        return redirect()->route('cart.index')->with('success', 'Produk ditambahkan ke keranjang.');
     }
 
-    public function show(Request $request): View|RedirectResponse
+    public function update(Request $request, Cart $cart): RedirectResponse
     {
-        [$items, $mode] = $this->resolveItems($request);
+        abort_unless($cart->id_buyer === $request->user()->id, 403);
 
-        if ($items->isEmpty()) {
-            return redirect()->route('cart.index')->with('error', 'Tidak ada item untuk di-checkout.');
+        $data = $request->validate(['jumlah' => ['required', 'integer', 'min:1', 'max:1000']]);
+
+        if ($data['jumlah'] > $cart->product->stok) {
+            return back()->with('error', "Stok tidak mencukupi. Tersedia {$cart->product->stok} unit.");
         }
 
-        return view('checkout.show', [
-            'items'    => $items,
-            'mode'     => $mode,
-            'subtotal' => $items->sum(fn ($i) => $i['product']->harga * $i['jumlah']),
-            'couriers' => $this->shipping->couriers(),
-            'user'     => $request->user(),
-        ]);
+        $cart->update(['jumlah' => $data['jumlah']]);
+
+        return back()->with('success', 'Jumlah diperbarui.');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function destroy(Request $request, Cart $cart): RedirectResponse
     {
-        $data = $request->validate([
-            'mode'              => ['required', 'in:cart,buy-now'],
-            'kurir'             => ['required', 'in:' . implode(',', array_keys($this->shipping->couriers()))],
-            'alamat_pengiriman' => ['required', 'string', 'min:10', 'max:500'],
-        ]);
+        abort_unless($cart->id_buyer === $request->user()->id, 403);
 
-        [$items, $mode] = $this->resolveItems($request, $data['mode']);
+        $cart->delete();
 
-        if ($items->isEmpty()) {
-            return redirect()->route('cart.index')->with('error', 'Tidak ada item untuk di-checkout.');
-        }
-
-        try {
-            $invoice = $this->orders->createOrders(
-                $request->user(), $items, $data['kurir'], $data['alamat_pengiriman'], fromCart: $mode === 'cart'
-            );
-        } catch (InsufficientStockException $e) {
-            // Alur alternatif 3a: stok habis → pesanan dibatalkan
-            return redirect()->route('cart.index')->with('error', $e->getMessage() . ' Pesanan dibatalkan.');
-        } catch (ModelNotFoundException) {
-            return redirect()->route('cart.index')->with('error', 'Salah satu produk sudah tidak tersedia.');
-        }
-
-        $request->session()->forget('buy_now');
-
-        return redirect()->route('payment.show', $invoice)->with('success', 'Pesanan dibuat. Silakan selesaikan pembayaran.');
-    }
-
-    /**
-     * @return array{0: Collection<int, array{product: Product, jumlah: int}>, 1: string}
-     */
-    private function resolveItems(Request $request, ?string $mode = null): array
-    {
-        $mode ??= $request->query('mode', 'cart');
-
-        if ($mode === 'buy-now') {
-            $buyNow  = $request->session()->get('buy_now');
-            $product = $buyNow ? Product::find($buyNow['id_product']) : null;
-
-            return [
-                $product ? collect([['product' => $product, 'jumlah' => $buyNow['jumlah']]]) : collect(),
-                'buy-now',
-            ];
-        }
-
-        $items = $request->user()->cartItems()->with('product')->get()
-            ->filter(fn ($c) => $c->product && ! $c->product->trashed())
-            ->map(fn ($c) => ['product' => $c->product, 'jumlah' => $c->jumlah])
-            ->values();
-
-        return [$items, 'cart'];
+        return back()->with('success', 'Item dihapus dari keranjang.');
     }
 }
