@@ -14,23 +14,23 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('head')
 </head>
-<body class="flex min-h-screen flex-col bg-gray-50 font-sans text-gray-800 antialiased">
-    <x-navbar />
-    <x-flash />
+<body class="flex min-h-screen flex-col bg-gray-50 print:bg-white font-sans text-gray-800 antialiased">
+    <div class="print:hidden"><x-navbar /></div>
+    <div class="print:hidden"><x-flash /></div>
 
-    <main class="flex-1">
+    <main class="flex-1 print:bg-white">
         {{-- Halaman yang butuh lebar penuh (mis. landing) mendefinisikan @section('full-width', '1').
              Halaman lain otomatis dibungkus container standar. --}}
         @hasSection('full-width')
             @yield('content')
         @else
-            <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+            <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 print:max-w-none print:p-0">
                 @yield('content')
             </div>
         @endif
     </main>
 
-    <x-footer />
+    <div class="print:hidden"><x-footer /></div>
     @stack('scripts')
 </body>
 </html>
