@@ -18,7 +18,7 @@ class PaymentController extends Controller
     {
         $orders = $this->buyerOrders($request, $invoice);
 
-        return view('payment.show', [
+        return view('payments.show', [
             'invoice' => $invoice,
             'orders'  => $orders,
             'total'   => $orders->sum('total_harga'),
@@ -94,7 +94,7 @@ class PaymentController extends Controller
             $orders = $orders->filter(fn ($o) => $o->product->id_seller === $user->id)->values();
         }
 
-        return view('payment.invoice', [
+        return view('payments.invoice', [
             'invoice' => $invoice,
             'orders'  => $orders,
             'buyer'   => $orders->first()->buyer,
